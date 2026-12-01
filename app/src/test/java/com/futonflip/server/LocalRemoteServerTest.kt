@@ -30,6 +30,7 @@ class LocalRemoteServerTest {
     ) : GestureDispatcher {
         val recordedCommands = mutableListOf<Pair<CommandType, ReadingDirection>>()
         val recordedCursorMoves = mutableListOf<Pair<Float, Float>>()
+        val recordedScrollRatios = mutableListOf<Float?>()
         override val isEnabled: StateFlow<Boolean> = MutableStateFlow(enabled)
 
         override fun dispatch(
@@ -37,10 +38,14 @@ class LocalRemoteServerTest {
             readingDirection: ReadingDirection,
             dx: Float,
             dy: Float,
+            scrollRatio: Float?,
         ): DispatchResult {
             recordedCommands.add(command to readingDirection)
             if (command == CommandType.CURSOR_MOVE) {
                 recordedCursorMoves.add(dx to dy)
+            }
+            if (command == CommandType.SCROLL_DOWN || command == CommandType.SCROLL_UP) {
+                recordedScrollRatios.add(scrollRatio)
             }
             return if (isEnabled.value) nextResult else DispatchResult.SERVICE_NOT_ENABLED
         }
@@ -136,7 +141,7 @@ class LocalRemoteServerTest {
             val pongFrame = incoming.receive() as Frame.Text
             assertTrue(pongFrame.readText().contains(""""type":"PONG""""))
 
-            send("""{"type":"SCROLL_DOWN"}""")
+            send("""{"type":"SCROLL_DOWN","scrollRatio":0.18}""")
             val ackFrame = incoming.receive() as Frame.Text
             val ackText = ackFrame.readText()
             assertTrue(ackText.contains(""""type":"ACK""""))
@@ -158,6 +163,7 @@ class LocalRemoteServerTest {
             dispatcher.recordedCommands,
         )
         assertEquals(listOf(12.5f to -8.0f), dispatcher.recordedCursorMoves)
+        assertEquals(listOf(0.18f), dispatcher.recordedScrollRatios)
         assertTrue(clientCountHistory.contains(1))
         assertEquals(0, clientCountHistory.last())
     }

@@ -19,19 +19,22 @@ data class SwipeGesture(
  */
 object GestureCalculator {
     const val PAGE_TURN_DURATION_MS: Long = 180L
-    const val SCROLL_DURATION_MS: Long = 280L
+    const val DEFAULT_SCROLL_RATIO: Float = 0.24f
+    const val MIN_SCROLL_RATIO: Float = 0.10f
+    const val MAX_SCROLL_RATIO: Float = 0.44f
 
     private const val HORIZONTAL_START_RATIO = 0.80f
     private const val HORIZONTAL_END_RATIO = 0.20f
     private const val CENTER_RATIO = 0.50f
-    private const val VERTICAL_BOTTOM_RATIO = 0.72f
-    private const val VERTICAL_TOP_RATIO = 0.28f
+    private const val SCROLL_BASE_DURATION_MS = 240L
+    private const val SCROLL_DURATION_PER_RATIO = 300f
 
     fun calculate(
         command: CommandType,
         screenWidth: Int,
         screenHeight: Int,
         readingDirection: ReadingDirection = ReadingDirection.LEFT_TO_RIGHT,
+        scrollRatio: Float? = null,
     ): SwipeGesture? {
         require(screenWidth > 0) { "screenWidth must be positive, got $screenWidth" }
         require(screenHeight > 0) { "screenHeight must be positive, got $screenHeight" }
@@ -80,21 +83,32 @@ object GestureCalculator {
                 }
             }
 
-            CommandType.SCROLL_DOWN -> SwipeGesture(
-                startX = w * CENTER_RATIO,
-                startY = h * VERTICAL_BOTTOM_RATIO,
-                endX = w * CENTER_RATIO,
-                endY = h * VERTICAL_TOP_RATIO,
-                durationMs = SCROLL_DURATION_MS,
-            )
+            CommandType.SCROLL_DOWN, CommandType.SCROLL_UP -> {
+                val effectiveRatio = (scrollRatio ?: DEFAULT_SCROLL_RATIO)
+                    .coerceIn(MIN_SCROLL_RATIO, MAX_SCROLL_RATIO)
+                val halfSpan = effectiveRatio / 2f
+                val bottomY = h * (CENTER_RATIO + halfSpan)
+                val topY = h * (CENTER_RATIO - halfSpan)
+                val durationMs = SCROLL_BASE_DURATION_MS + (effectiveRatio * SCROLL_DURATION_PER_RATIO).toLong()
 
-            CommandType.SCROLL_UP -> SwipeGesture(
-                startX = w * CENTER_RATIO,
-                startY = h * VERTICAL_TOP_RATIO,
-                endX = w * CENTER_RATIO,
-                endY = h * VERTICAL_BOTTOM_RATIO,
-                durationMs = SCROLL_DURATION_MS,
-            )
+                if (command == CommandType.SCROLL_DOWN) {
+                    SwipeGesture(
+                        startX = w * CENTER_RATIO,
+                        startY = bottomY,
+                        endX = w * CENTER_RATIO,
+                        endY = topY,
+                        durationMs = durationMs,
+                    )
+                } else {
+                    SwipeGesture(
+                        startX = w * CENTER_RATIO,
+                        startY = topY,
+                        endX = w * CENTER_RATIO,
+                        endY = bottomY,
+                        durationMs = durationMs,
+                    )
+                }
+            }
 
             CommandType.CURSOR_MOVE,
             CommandType.CURSOR_CLICK,

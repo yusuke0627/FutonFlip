@@ -41,6 +41,7 @@ data class ClientMessage(
     val readingDirection: ReadingDirection = ReadingDirection.LEFT_TO_RIGHT,
     val dx: Float = 0f,
     val dy: Float = 0f,
+    val scrollRatio: Float? = null,
 )
 
 /**
