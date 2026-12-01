@@ -59,6 +59,7 @@ class PageTurnAccessibilityService : AccessibilityService() {
         readingDirection: ReadingDirection,
         dx: Float,
         dy: Float,
+        scrollRatio: Float?,
     ): DispatchResult {
         return when (command) {
             CommandType.CURSOR_MOVE -> performCursorMove(dx, dy)
@@ -85,7 +86,7 @@ class PageTurnAccessibilityService : AccessibilityService() {
             CommandType.PREV_PAGE,
             CommandType.SCROLL_DOWN,
             CommandType.SCROLL_UP,
-            -> performSwipe(command, readingDirection)
+            -> performSwipe(command, readingDirection, scrollRatio)
             CommandType.PING -> DispatchResult.UNSUPPORTED_COMMAND
         }
     }
@@ -116,6 +117,7 @@ class PageTurnAccessibilityService : AccessibilityService() {
     private fun performSwipe(
         command: CommandType,
         readingDirection: ReadingDirection,
+        scrollRatio: Float?,
     ): DispatchResult {
         val (width, height) = currentScreenSize()
         val spec = GestureCalculator.calculate(
@@ -123,6 +125,7 @@ class PageTurnAccessibilityService : AccessibilityService() {
             screenWidth = width,
             screenHeight = height,
             readingDirection = readingDirection,
+            scrollRatio = scrollRatio,
         ) ?: return DispatchResult.UNSUPPORTED_COMMAND
 
         val path = Path().apply {
@@ -207,9 +210,10 @@ class PageTurnAccessibilityService : AccessibilityService() {
             readingDirection: ReadingDirection,
             dx: Float,
             dy: Float,
+            scrollRatio: Float?,
         ): DispatchResult {
             val service = instance ?: return DispatchResult.SERVICE_NOT_ENABLED
-            return service.handleCommand(command, readingDirection, dx, dy)
+            return service.handleCommand(command, readingDirection, dx, dy, scrollRatio)
         }
     }
 }

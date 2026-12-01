@@ -26,5 +26,6 @@ interface GestureDispatcher {
         readingDirection: ReadingDirection = ReadingDirection.LEFT_TO_RIGHT,
         dx: Float = 0f,
         dy: Float = 0f,
+        scrollRatio: Float? = null,
     ): DispatchResult
 }

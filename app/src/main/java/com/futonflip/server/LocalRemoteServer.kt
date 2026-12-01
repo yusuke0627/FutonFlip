@@ -120,6 +120,7 @@ fun Application.configureRemoteRouting(
                 readingDirection = message.readingDirection,
                 dx = message.dx,
                 dy = message.dy,
+                scrollRatio = message.scrollRatio,
             )
             val (status, response) = mapDispatchResult(message.type, result, dispatcher.isEnabled.value)
             call.respondText(
@@ -171,6 +172,7 @@ fun Application.configureRemoteRouting(
                         readingDirection = message.readingDirection,
                         dx = message.dx,
                         dy = message.dy,
+                        scrollRatio = message.scrollRatio,
                     )
                     // 高頻度なCURSOR_MOVEは成功時ACKを省略して遅延を抑える
                     if (message.type == CommandType.CURSOR_MOVE && result == DispatchResult.DISPATCHED) {

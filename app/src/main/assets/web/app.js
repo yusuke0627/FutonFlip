@@ -328,14 +328,23 @@
     forceReconnect();
   }
 
-  function sendCommand(command) {
+  function sendCommand(command, extra) {
     sendPayload(
-      {
-        type: command,
-        readingDirection: readingDirection,
-      },
+      Object.assign(
+        {
+          type: command,
+          readingDirection: readingDirection,
+        },
+        extra || {}
+      ),
       command !== "CURSOR_HIDE"
     );
+  }
+
+  function computeScrollRatio(absDy, padHeight) {
+    const height = Math.max(padHeight || window.innerHeight || 600, 200);
+    const raw = (absDy / height) * 0.85;
+    return Math.round(Math.min(0.40, Math.max(0.12, raw)) * 1000) / 1000;
   }
 
   function queueCursorMove(dx, dy) {
@@ -361,7 +370,7 @@
     });
   }
 
-  function classifyReadingGesture(startX, startY, endX, endY, durationMs, padWidth) {
+  function classifyReadingGesture(startX, startY, endX, endY, durationMs, padWidth, padHeight) {
     const dx = endX - startX;
     const dy = endY - startY;
     const absDx = Math.abs(dx);
@@ -369,14 +378,17 @@
 
     if (absDx > SWIPE_THRESHOLD_PX || absDy > SWIPE_THRESHOLD_PX) {
       if (absDx > absDy) {
-        return dx < 0 ? "NEXT_PAGE" : "PREV_PAGE";
+        return { command: dx < 0 ? "NEXT_PAGE" : "PREV_PAGE" };
       }
-      return dy < 0 ? "SCROLL_DOWN" : "SCROLL_UP";
+      return {
+        command: dy < 0 ? "SCROLL_DOWN" : "SCROLL_UP",
+        extra: { scrollRatio: computeScrollRatio(absDy, padHeight) },
+      };
     }
 
     const distance = Math.hypot(dx, dy);
     if (distance < TAP_MAX_DISTANCE_PX && durationMs < TAP_MAX_DURATION_MS) {
-      return endX < padWidth * LEFT_TAP_RATIO ? "PREV_PAGE" : "NEXT_PAGE";
+      return { command: endX < padWidth * LEFT_TAP_RATIO ? "PREV_PAGE" : "NEXT_PAGE" };
     }
 
     return null;
@@ -431,7 +443,7 @@
         const currentY = (e.touches[0].clientY + e.touches[1].clientY) / 2;
         const dy = currentY - twoFingerStartY;
         if (Math.abs(dy) > SWIPE_THRESHOLD_PX) {
-          sendCommand(dy < 0 ? "SCROLL_DOWN" : "SCROLL_UP");
+          sendCommand(dy < 0 ? "SCROLL_DOWN" : "SCROLL_UP", { scrollRatio: 0.18 });
           twoFingerStartY = currentY;
         }
         return;
@@ -472,16 +484,17 @@
         return;
       }
 
-      const command = classifyReadingGesture(
+      const gesture = classifyReadingGesture(
         touchStartX,
         touchStartY,
         touch.clientX,
         touch.clientY,
         durationMs,
-        touchPad.clientWidth || window.innerWidth
+        touchPad.clientWidth || window.innerWidth,
+        touchPad.clientHeight || window.innerHeight
       );
-      if (command) {
-        sendCommand(command);
+      if (gesture) {
+        sendCommand(gesture.command, gesture.extra);
       }
     },
     { passive: true }
@@ -530,16 +543,17 @@
       return;
     }
 
-    const command = classifyReadingGesture(
+    const gesture = classifyReadingGesture(
       touchStartX,
       touchStartY,
       e.clientX,
       e.clientY,
       durationMs,
-      touchPad.clientWidth || window.innerWidth
+      touchPad.clientWidth || window.innerWidth,
+      touchPad.clientHeight || window.innerHeight
     );
-    if (command) {
-      sendCommand(command);
+    if (gesture) {
+      sendCommand(gesture.command, gesture.extra);
     }
   });
 
