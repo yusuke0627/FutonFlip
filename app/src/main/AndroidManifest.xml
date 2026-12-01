@@ -26,6 +26,15 @@
         </activity>
 
         <service
+            android:name=".service.RemoteForegroundService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Local Wi-Fi HTTP and WebSocket remote control server for e-book page turning" />
+        </service>
+
+        <service
             android:name=".service.PageTurnAccessibilityService"
             android:exported="false"
             android:label="@string/app_name"
