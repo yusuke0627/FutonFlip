@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">FutonFlip</string>
+    <string name="accessibility_service_description">同一Wi-Fi内のiPhoneリモコンからの指示に応じて、読書アプリ上でページめくりやスクロールのスワイプジェスチャーを実行します。</string>
+</resources>
