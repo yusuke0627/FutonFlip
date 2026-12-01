@@ -61,7 +61,12 @@ body {
 .controls {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
+}
+
+.ctrl-btn.active {
+  border-color: #253b52;
+  color: #5b8ab8;
 }
 
 .status-dot {
@@ -147,7 +152,36 @@ body {
   background: linear-gradient(to bottom, #181818 0%, transparent 24%);
 }
 
+.pulse-overlay.pulse-center {
+  opacity: 1;
+  background: radial-gradient(circle at center, #1b2836 0%, transparent 45%);
+}
+
 .pulse-overlay.pulse-error {
   opacity: 1;
   background: radial-gradient(circle at center, #2a0a0a 0%, transparent 55%);
+}
+
+.cursor-nav {
+  display: flex;
+  gap: 10px;
+  padding: 10px 14px 12px;
+  background-color: #000000;
+  border-top: 1px solid #111111;
+}
+
+.nav-btn {
+  flex: 1;
+  background: #080808;
+  border: 1px solid #181818;
+  border-radius: 12px;
+  padding: 12px 0;
+  color: #3f3f3f;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.nav-btn:active {
+  background: #141414;
+  color: #666666;
 }

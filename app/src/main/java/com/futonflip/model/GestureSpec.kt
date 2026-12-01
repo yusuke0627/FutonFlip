@@ -96,7 +96,13 @@ object GestureCalculator {
                 durationMs = SCROLL_DURATION_MS,
             )
 
-            CommandType.PING -> null
+            CommandType.CURSOR_MOVE,
+            CommandType.CURSOR_CLICK,
+            CommandType.CURSOR_HIDE,
+            CommandType.NAV_BACK,
+            CommandType.NAV_HOME,
+            CommandType.PING,
+            -> null
         }
     }
 }

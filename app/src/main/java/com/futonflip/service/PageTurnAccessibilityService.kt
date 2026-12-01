@@ -9,6 +9,7 @@ import android.util.DisplayMetrics
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import com.futonflip.model.CommandType
+import com.futonflip.model.CursorState
 import com.futonflip.model.GestureCalculator
 import com.futonflip.model.ReadingDirection
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -18,12 +19,17 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 
 /**
- * dispatchGesture() を使って画面上のスワイプジェスチャーを実行するユーザー補助サービス。
+ * dispatchGesture() によるスワイプ・タップ実行、オーバーレイカーソル描画、
+ * およびシステムナビゲーション（戻る・ホーム）を担うユーザー補助サービス。
  */
 class PageTurnAccessibilityService : AccessibilityService() {
 
+    private var cursorOverlay: CursorOverlayController? = null
+    private val cursorState = CursorState()
+
     override fun onServiceConnected() {
         super.onServiceConnected()
+        cursorOverlay = CursorOverlayController(this)
         instance = this
         _isEnabled.value = true
     }
@@ -37,12 +43,74 @@ class PageTurnAccessibilityService : AccessibilityService() {
     }
 
     override fun onDestroy() {
+        cursorOverlay?.destroy()
+        cursorOverlay = null
+        cursorState.reset()
         if (instance === this) {
             instance = null
         }
         isGestureRunning.set(false)
         _isEnabled.value = false
         super.onDestroy()
+    }
+
+    private fun handleCommand(
+        command: CommandType,
+        readingDirection: ReadingDirection,
+        dx: Float,
+        dy: Float,
+    ): DispatchResult {
+        return when (command) {
+            CommandType.CURSOR_MOVE -> performCursorMove(dx, dy)
+            CommandType.CURSOR_CLICK -> performCursorClick()
+            CommandType.CURSOR_HIDE -> {
+                cursorOverlay?.hide()
+                DispatchResult.DISPATCHED
+            }
+            CommandType.NAV_BACK -> {
+                if (performGlobalAction(GLOBAL_ACTION_BACK)) {
+                    DispatchResult.DISPATCHED
+                } else {
+                    DispatchResult.FAILED
+                }
+            }
+            CommandType.NAV_HOME -> {
+                if (performGlobalAction(GLOBAL_ACTION_HOME)) {
+                    DispatchResult.DISPATCHED
+                } else {
+                    DispatchResult.FAILED
+                }
+            }
+            CommandType.NEXT_PAGE,
+            CommandType.PREV_PAGE,
+            CommandType.SCROLL_DOWN,
+            CommandType.SCROLL_UP,
+            -> performSwipe(command, readingDirection)
+            CommandType.PING -> DispatchResult.UNSUPPORTED_COMMAND
+        }
+    }
+
+    private fun performCursorMove(dx: Float, dy: Float): DispatchResult {
+        val (width, height) = currentScreenSize()
+        val (x, y) = synchronized(cursorState) {
+            cursorState.moveBy(dx, dy, width, height)
+        }
+        cursorOverlay?.showAndMove(x, y)
+        return DispatchResult.DISPATCHED
+    }
+
+    private fun performCursorClick(): DispatchResult {
+        val (width, height) = currentScreenSize()
+        val (x, y) = synchronized(cursorState) {
+            cursorState.position(width, height)
+        }
+        cursorOverlay?.showAndMove(x, y)
+        cursorOverlay?.flashClick()
+
+        val path = Path().apply {
+            moveTo(x, y)
+        }
+        return dispatchPathGesture(path, TAP_DURATION_MS, minIntervalMs = MIN_CLICK_INTERVAL_MS)
     }
 
     private fun performSwipe(
@@ -57,9 +125,21 @@ class PageTurnAccessibilityService : AccessibilityService() {
             readingDirection = readingDirection,
         ) ?: return DispatchResult.UNSUPPORTED_COMMAND
 
+        val path = Path().apply {
+            moveTo(spec.startX, spec.startY)
+            lineTo(spec.endX, spec.endY)
+        }
+        return dispatchPathGesture(path, spec.durationMs, minIntervalMs = MIN_DISPATCH_INTERVAL_MS)
+    }
+
+    private fun dispatchPathGesture(
+        path: Path,
+        durationMs: Long,
+        minIntervalMs: Long,
+    ): DispatchResult {
         val now = SystemClock.elapsedRealtime()
         val last = lastDispatchElapsedMs.get()
-        if (now - last < MIN_DISPATCH_INTERVAL_MS) {
+        if (now - last < minIntervalMs) {
             return DispatchResult.BUSY_OR_COOLDOWN
         }
 
@@ -69,11 +149,7 @@ class PageTurnAccessibilityService : AccessibilityService() {
 
         lastDispatchElapsedMs.set(now)
 
-        val path = Path().apply {
-            moveTo(spec.startX, spec.startY)
-            lineTo(spec.endX, spec.endY)
-        }
-        val stroke = GestureDescription.StrokeDescription(path, 0L, spec.durationMs)
+        val stroke = GestureDescription.StrokeDescription(path, 0L, durationMs)
         val gesture = GestureDescription.Builder()
             .addStroke(stroke)
             .build()
@@ -114,6 +190,8 @@ class PageTurnAccessibilityService : AccessibilityService() {
 
     companion object : GestureDispatcher {
         private const val MIN_DISPATCH_INTERVAL_MS = 220L
+        private const val MIN_CLICK_INTERVAL_MS = 120L
+        private const val TAP_DURATION_MS = 50L
 
         @Volatile
         private var instance: PageTurnAccessibilityService? = null
@@ -127,9 +205,11 @@ class PageTurnAccessibilityService : AccessibilityService() {
         override fun dispatch(
             command: CommandType,
             readingDirection: ReadingDirection,
+            dx: Float,
+            dy: Float,
         ): DispatchResult {
             val service = instance ?: return DispatchResult.SERVICE_NOT_ENABLED
-            return service.performSwipe(command, readingDirection)
+            return service.handleCommand(command, readingDirection, dx, dy)
         }
     }
 }

@@ -13,6 +13,11 @@ enum class CommandType {
     PREV_PAGE,
     SCROLL_DOWN,
     SCROLL_UP,
+    CURSOR_MOVE,
+    CURSOR_CLICK,
+    CURSOR_HIDE,
+    NAV_BACK,
+    NAV_HOME,
     PING,
 }
 
@@ -34,6 +39,8 @@ enum class ReadingDirection {
 data class ClientMessage(
     val type: CommandType,
     val readingDirection: ReadingDirection = ReadingDirection.LEFT_TO_RIGHT,
+    val dx: Float = 0f,
+    val dy: Float = 0f,
 )
 
 /**

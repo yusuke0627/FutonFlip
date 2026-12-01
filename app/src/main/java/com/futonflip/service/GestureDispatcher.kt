@@ -24,5 +24,7 @@ interface GestureDispatcher {
     fun dispatch(
         command: CommandType,
         readingDirection: ReadingDirection = ReadingDirection.LEFT_TO_RIGHT,
+        dx: Float = 0f,
+        dy: Float = 0f,
     ): DispatchResult
 }

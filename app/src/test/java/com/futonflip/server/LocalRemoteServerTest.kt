@@ -29,13 +29,19 @@ class LocalRemoteServerTest {
         private val nextResult: DispatchResult = DispatchResult.DISPATCHED,
     ) : GestureDispatcher {
         val recordedCommands = mutableListOf<Pair<CommandType, ReadingDirection>>()
+        val recordedCursorMoves = mutableListOf<Pair<Float, Float>>()
         override val isEnabled: StateFlow<Boolean> = MutableStateFlow(enabled)
 
         override fun dispatch(
             command: CommandType,
             readingDirection: ReadingDirection,
+            dx: Float,
+            dy: Float,
         ): DispatchResult {
             recordedCommands.add(command to readingDirection)
+            if (command == CommandType.CURSOR_MOVE) {
+                recordedCursorMoves.add(dx to dy)
+            }
             return if (isEnabled.value) nextResult else DispatchResult.SERVICE_NOT_ENABLED
         }
     }
@@ -135,12 +141,23 @@ class LocalRemoteServerTest {
             val ackText = ackFrame.readText()
             assertTrue(ackText.contains(""""type":"ACK""""))
             assertTrue(ackText.contains(""""command":"SCROLL_DOWN""""))
+
+            send("""{"type":"CURSOR_MOVE","dx":12.5,"dy":-8.0}""")
+            send("""{"type":"CURSOR_CLICK"}""")
+            val clickAck = (incoming.receive() as Frame.Text).readText()
+            assertTrue(clickAck.contains(""""type":"ACK""""))
+            assertTrue(clickAck.contains(""""command":"CURSOR_CLICK""""))
         }
 
         assertEquals(
-            listOf(CommandType.SCROLL_DOWN to ReadingDirection.LEFT_TO_RIGHT),
+            listOf(
+                CommandType.SCROLL_DOWN to ReadingDirection.LEFT_TO_RIGHT,
+                CommandType.CURSOR_MOVE to ReadingDirection.LEFT_TO_RIGHT,
+                CommandType.CURSOR_CLICK to ReadingDirection.LEFT_TO_RIGHT,
+            ),
             dispatcher.recordedCommands,
         )
+        assertEquals(listOf(12.5f to -8.0f), dispatcher.recordedCursorMoves)
         assertTrue(clientCountHistory.contains(1))
         assertEquals(0, clientCountHistory.last())
     }
