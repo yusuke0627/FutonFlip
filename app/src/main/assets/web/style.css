@@ -1,0 +1,153 @@
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+html,
+body {
+  width: 100%;
+  height: 100%;
+  height: 100dvh;
+  overflow: hidden;
+  overscroll-behavior: none;
+  background-color: #000000;
+  color: #2e2e2e;
+  font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", sans-serif;
+  touch-action: none;
+}
+
+body {
+  display: flex;
+  flex-direction: column;
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+.status-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 14px;
+  background-color: #000000;
+  z-index: 10;
+}
+
+.status-pill,
+.ctrl-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: #080808;
+  border: 1px solid #161616;
+  border-radius: 999px;
+  padding: 6px 10px;
+  color: #3a3a3a;
+  font-size: 11px;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+}
+
+.status-pill:active,
+.ctrl-btn:active {
+  background: #141414;
+  color: #555555;
+}
+
+.controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  display: inline-block;
+}
+
+.dot-connected {
+  background-color: #1b5e20;
+}
+
+.dot-connecting {
+  background-color: #665500;
+}
+
+.dot-disconnected {
+  background-color: #7f1d1d;
+}
+
+.a11y-warning {
+  text-align: center;
+  font-size: 11px;
+  color: #7a4b1f;
+  padding: 4px 12px;
+  background-color: #0b0703;
+}
+
+.hidden {
+  display: none;
+}
+
+.touch-pad {
+  position: relative;
+  flex: 1;
+  width: 100%;
+  background-color: #000000;
+  touch-action: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.hint {
+  text-align: center;
+  color: #1d1d1d;
+  font-size: 12px;
+  line-height: 2;
+  pointer-events: none;
+  transition: opacity 0.6s ease;
+}
+
+.hint.faded {
+  opacity: 0;
+}
+
+.pulse-overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 140ms ease-out;
+}
+
+.pulse-overlay.pulse-right {
+  opacity: 1;
+  background: linear-gradient(to left, #181818 0%, transparent 28%);
+}
+
+.pulse-overlay.pulse-left {
+  opacity: 1;
+  background: linear-gradient(to right, #181818 0%, transparent 28%);
+}
+
+.pulse-overlay.pulse-down {
+  opacity: 1;
+  background: linear-gradient(to top, #181818 0%, transparent 24%);
+}
+
+.pulse-overlay.pulse-up {
+  opacity: 1;
+  background: linear-gradient(to bottom, #181818 0%, transparent 24%);
+}
+
+.pulse-overlay.pulse-error {
+  opacity: 1;
+  background: radial-gradient(circle at center, #2a0a0a 0%, transparent 55%);
+}
