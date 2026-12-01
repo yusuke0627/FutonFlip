@@ -59,7 +59,9 @@
   let pendingDx = 0;
   let pendingDy = 0;
   let moveRafId = null;
+  let twoFingerActive = false;
   let twoFingerStartY = null;
+  let twoFingerLastY = null;
 
   function renderSettings() {
     const isCursor = mode === "cursor";
@@ -400,12 +402,17 @@
       if (mode === "cursor") {
         if (e.touches.length === 2) {
           touchTracking = false;
-          twoFingerStartY = (e.touches[0].clientY + e.touches[1].clientY) / 2;
+          const avgY = (e.touches[0].clientY + e.touches[1].clientY) / 2;
+          twoFingerActive = true;
+          twoFingerStartY = avgY;
+          twoFingerLastY = avgY;
           return;
         }
         if (e.touches.length !== 1) {
           touchTracking = false;
+          twoFingerActive = false;
           twoFingerStartY = null;
+          twoFingerLastY = null;
           return;
         }
         const touch = e.touches[0];
@@ -416,7 +423,9 @@
         touchStartTime = Date.now();
         cursorTotalDist = 0;
         touchTracking = true;
+        twoFingerActive = false;
         twoFingerStartY = null;
+        twoFingerLastY = null;
         return;
       }
 
@@ -439,13 +448,8 @@
       e.preventDefault();
       if (mode !== "cursor") return;
 
-      if (e.touches.length === 2 && twoFingerStartY !== null) {
-        const currentY = (e.touches[0].clientY + e.touches[1].clientY) / 2;
-        const dy = currentY - twoFingerStartY;
-        if (Math.abs(dy) > SWIPE_THRESHOLD_PX) {
-          sendCommand(dy < 0 ? "SCROLL_DOWN" : "SCROLL_UP", { scrollRatio: 0.18 });
-          twoFingerStartY = currentY;
-        }
+      if (e.touches.length === 2 && twoFingerActive) {
+        twoFingerLastY = (e.touches[0].clientY + e.touches[1].clientY) / 2;
         return;
       }
 
@@ -466,8 +470,24 @@
   touchPad.addEventListener(
     "touchend",
     (e) => {
-      if (e.touches.length < 2) {
+      if (twoFingerActive && e.touches.length < 2) {
+        const startY = twoFingerStartY;
+        const endY = twoFingerLastY;
+        twoFingerActive = false;
         twoFingerStartY = null;
+        twoFingerLastY = null;
+        touchTracking = false;
+        if (startY !== null && endY !== null) {
+          const dy = endY - startY;
+          if (Math.abs(dy) > SWIPE_THRESHOLD_PX) {
+            const ratio = computeScrollRatio(
+              Math.abs(dy),
+              touchPad.clientHeight || window.innerHeight
+            );
+            sendCommand(dy < 0 ? "SCROLL_DOWN" : "SCROLL_UP", { scrollRatio: ratio });
+          }
+        }
+        return;
       }
       if (!touchTracking || e.changedTouches.length === 0) return;
       touchTracking = false;
@@ -502,7 +522,9 @@
 
   touchPad.addEventListener("touchcancel", () => {
     touchTracking = false;
+    twoFingerActive = false;
     twoFingerStartY = null;
+    twoFingerLastY = null;
   });
 
   // デスクトップブラウザからのテスト操作用フォールバック
