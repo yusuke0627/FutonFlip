@@ -1,0 +1,10 @@
+{
+  "name": "FutonFlip Remote",
+  "short_name": "FutonFlip",
+  "description": "布団の中でiPhoneからAndroidタブレットのページをめくるOLEDダークリモコン",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#000000",
+  "theme_color": "#000000",
+  "orientation": "portrait"
+}
