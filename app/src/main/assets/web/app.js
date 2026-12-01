@@ -6,6 +6,9 @@
   const TAP_MAX_DURATION_MS = 300;
   const LEFT_TAP_RATIO = 0.35;
 
+  const CURSOR_TAP_MAX_DISTANCE_PX = 12;
+  const CURSOR_TAP_MAX_DURATION_MS = 260;
+
   const HEARTBEAT_INTERVAL_MS = 15000;
   const PONG_TIMEOUT_MS = 5000;
   const RECONNECT_BASE_MS = 500;
@@ -17,13 +20,18 @@
   const statusBtn = document.getElementById("status-btn");
   const statusDot = document.getElementById("status-dot");
   const statusText = document.getElementById("status-text");
+  const modeBtn = document.getElementById("mode-btn");
   const directionBtn = document.getElementById("direction-btn");
   const soundBtn = document.getElementById("sound-btn");
   const a11yWarning = document.getElementById("a11y-warning");
   const touchPad = document.getElementById("touch-pad");
   const pulseOverlay = document.getElementById("pulse-overlay");
   const hint = document.getElementById("hint");
+  const cursorNav = document.getElementById("cursor-nav");
+  const navBackBtn = document.getElementById("nav-back-btn");
+  const navHomeBtn = document.getElementById("nav-home-btn");
 
+  let mode = "reading"; // "reading" | "cursor"
   let readingDirection =
     localStorage.getItem(STORAGE_KEY_DIRECTION) === "RIGHT_TO_LEFT"
       ? "RIGHT_TO_LEFT"
@@ -38,15 +46,44 @@
   let pulseTimer = null;
   let audioCtx = null;
 
+  // 読書モード用タッチ状態
   let touchStartX = 0;
   let touchStartY = 0;
   let touchStartTime = 0;
   let touchTracking = false;
 
+  // カーソルモード用トラックパッド状態
+  let lastCursorTouchX = 0;
+  let lastCursorTouchY = 0;
+  let cursorTotalDist = 0;
+  let pendingDx = 0;
+  let pendingDy = 0;
+  let moveRafId = null;
+  let twoFingerStartY = null;
+
   function renderSettings() {
+    const isCursor = mode === "cursor";
+    modeBtn.textContent = isCursor ? "カーソル" : "読書";
+    modeBtn.classList.toggle("active", isCursor);
+    directionBtn.classList.toggle("hidden", isCursor);
+    cursorNav.classList.toggle("hidden", !isCursor);
+
     directionBtn.textContent =
       readingDirection === "RIGHT_TO_LEFT" ? "右綴じ" : "左綴じ";
     soundBtn.textContent = soundEnabled ? "音 ON" : "音 OFF";
+
+    hint.classList.remove("faded");
+    if (isCursor) {
+      hint.innerHTML =
+        "<p>1本指ドラッグ : カーソル移動</p>" +
+        "<p>タップ : クリック</p>" +
+        "<p>2本指上下スワイプ : スクロール</p>";
+    } else {
+      hint.innerHTML =
+        "<p>右タップ / 左スワイプ : 次へ</p>" +
+        "<p>左タップ / 右スワイプ : 前へ</p>" +
+        "<p>上下スワイプ : スクロール</p>";
+    }
   }
 
   function setConnectionState(state, label) {
@@ -241,27 +278,35 @@
         return "down";
       case "SCROLL_UP":
         return "up";
+      case "CURSOR_CLICK":
+      case "NAV_BACK":
+      case "NAV_HOME":
+        return "center";
       default:
-        return "right";
+        return null;
     }
   }
 
-  function sendCommand(command) {
-    hint.classList.add("faded");
-    triggerPulse(pulseForCommand(command));
-    playSoftClick();
+  function sendPayload(obj, withFeedback) {
+    if (withFeedback) {
+      hint.classList.add("faded");
+      const pulse = pulseForCommand(obj.type);
+      if (pulse) triggerPulse(pulse);
+      playSoftClick();
+    }
 
-    const payload = JSON.stringify({
-      type: command,
-      readingDirection: readingDirection,
-    });
+    const payload = JSON.stringify(obj);
 
     if (ws && ws.readyState === WebSocket.OPEN) {
       ws.send(payload);
       return;
     }
 
-    // WebSocket切断中はREST APIへフォールバックしつつ再接続を促す
+    // CURSOR_MOVEは切断中にREST連打しない
+    if (obj.type === "CURSOR_MOVE") {
+      return;
+    }
+
     fetch("/api/command", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -283,7 +328,40 @@
     forceReconnect();
   }
 
-  function classifyGesture(startX, startY, endX, endY, durationMs, padWidth) {
+  function sendCommand(command) {
+    sendPayload(
+      {
+        type: command,
+        readingDirection: readingDirection,
+      },
+      command !== "CURSOR_HIDE"
+    );
+  }
+
+  function queueCursorMove(dx, dy) {
+    hint.classList.add("faded");
+    pendingDx += dx;
+    pendingDy += dy;
+    if (moveRafId !== null) return;
+    moveRafId = requestAnimationFrame(() => {
+      moveRafId = null;
+      if (pendingDx === 0 && pendingDy === 0) return;
+      const sendDx = pendingDx;
+      const sendDy = pendingDy;
+      pendingDx = 0;
+      pendingDy = 0;
+      sendPayload(
+        {
+          type: "CURSOR_MOVE",
+          dx: sendDx,
+          dy: sendDy,
+        },
+        false
+      );
+    });
+  }
+
+  function classifyReadingGesture(startX, startY, endX, endY, durationMs, padWidth) {
     const dx = endX - startX;
     const dy = endY - startY;
     const absDx = Math.abs(dx);
@@ -307,6 +385,29 @@
   touchPad.addEventListener(
     "touchstart",
     (e) => {
+      if (mode === "cursor") {
+        if (e.touches.length === 2) {
+          touchTracking = false;
+          twoFingerStartY = (e.touches[0].clientY + e.touches[1].clientY) / 2;
+          return;
+        }
+        if (e.touches.length !== 1) {
+          touchTracking = false;
+          twoFingerStartY = null;
+          return;
+        }
+        const touch = e.touches[0];
+        touchStartX = touch.clientX;
+        touchStartY = touch.clientY;
+        lastCursorTouchX = touch.clientX;
+        lastCursorTouchY = touch.clientY;
+        touchStartTime = Date.now();
+        cursorTotalDist = 0;
+        touchTracking = true;
+        twoFingerStartY = null;
+        return;
+      }
+
       if (e.touches.length !== 1) {
         touchTracking = false;
         return;
@@ -324,6 +425,28 @@
     "touchmove",
     (e) => {
       e.preventDefault();
+      if (mode !== "cursor") return;
+
+      if (e.touches.length === 2 && twoFingerStartY !== null) {
+        const currentY = (e.touches[0].clientY + e.touches[1].clientY) / 2;
+        const dy = currentY - twoFingerStartY;
+        if (Math.abs(dy) > SWIPE_THRESHOLD_PX) {
+          sendCommand(dy < 0 ? "SCROLL_DOWN" : "SCROLL_UP");
+          twoFingerStartY = currentY;
+        }
+        return;
+      }
+
+      if (!touchTracking || e.touches.length !== 1) return;
+      const touch = e.touches[0];
+      const dx = touch.clientX - lastCursorTouchX;
+      const dy = touch.clientY - lastCursorTouchY;
+      lastCursorTouchX = touch.clientX;
+      lastCursorTouchY = touch.clientY;
+      cursorTotalDist += Math.hypot(dx, dy);
+      if (dx !== 0 || dy !== 0) {
+        queueCursorMove(dx, dy);
+      }
     },
     { passive: false }
   );
@@ -331,11 +454,25 @@
   touchPad.addEventListener(
     "touchend",
     (e) => {
+      if (e.touches.length < 2) {
+        twoFingerStartY = null;
+      }
       if (!touchTracking || e.changedTouches.length === 0) return;
       touchTracking = false;
       const touch = e.changedTouches[0];
       const durationMs = Date.now() - touchStartTime;
-      const command = classifyGesture(
+
+      if (mode === "cursor") {
+        if (
+          cursorTotalDist < CURSOR_TAP_MAX_DISTANCE_PX &&
+          durationMs < CURSOR_TAP_MAX_DURATION_MS
+        ) {
+          sendCommand("CURSOR_CLICK");
+        }
+        return;
+      }
+
+      const command = classifyReadingGesture(
         touchStartX,
         touchStartY,
         touch.clientX,
@@ -352,6 +489,7 @@
 
   touchPad.addEventListener("touchcancel", () => {
     touchTracking = false;
+    twoFingerStartY = null;
   });
 
   // デスクトップブラウザからのテスト操作用フォールバック
@@ -360,14 +498,39 @@
     mouseDown = true;
     touchStartX = e.clientX;
     touchStartY = e.clientY;
+    lastCursorTouchX = e.clientX;
+    lastCursorTouchY = e.clientY;
     touchStartTime = Date.now();
+    cursorTotalDist = 0;
+  });
+
+  touchPad.addEventListener("mousemove", (e) => {
+    if (!mouseDown || mode !== "cursor") return;
+    const dx = e.clientX - lastCursorTouchX;
+    const dy = e.clientY - lastCursorTouchY;
+    lastCursorTouchX = e.clientX;
+    lastCursorTouchY = e.clientY;
+    cursorTotalDist += Math.hypot(dx, dy);
+    if (dx !== 0 || dy !== 0) {
+      queueCursorMove(dx, dy);
+    }
   });
 
   touchPad.addEventListener("mouseup", (e) => {
     if (!mouseDown) return;
     mouseDown = false;
     const durationMs = Date.now() - touchStartTime;
-    const command = classifyGesture(
+    if (mode === "cursor") {
+      if (
+        cursorTotalDist < CURSOR_TAP_MAX_DISTANCE_PX &&
+        durationMs < CURSOR_TAP_MAX_DURATION_MS
+      ) {
+        sendCommand("CURSOR_CLICK");
+      }
+      return;
+    }
+
+    const command = classifyReadingGesture(
       touchStartX,
       touchStartY,
       e.clientX,
@@ -384,6 +547,18 @@
     forceReconnect();
   });
 
+  modeBtn.addEventListener("click", () => {
+    if (mode === "reading") {
+      mode = "cursor";
+      // 切替直後にAndroid側画面中央へカーソルを表示
+      queueCursorMove(0.01, 0);
+    } else {
+      mode = "reading";
+      sendCommand("CURSOR_HIDE");
+    }
+    renderSettings();
+  });
+
   directionBtn.addEventListener("click", () => {
     readingDirection =
       readingDirection === "LEFT_TO_RIGHT" ? "RIGHT_TO_LEFT" : "LEFT_TO_RIGHT";
@@ -398,6 +573,14 @@
     if (soundEnabled) {
       playSoftClick();
     }
+  });
+
+  navBackBtn.addEventListener("click", () => {
+    sendCommand("NAV_BACK");
+  });
+
+  navHomeBtn.addEventListener("click", () => {
+    sendCommand("NAV_HOME");
   });
 
   // スリープ復帰やSafari復帰時に即座に再接続を試行

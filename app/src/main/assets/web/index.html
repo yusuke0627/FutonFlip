@@ -19,6 +19,9 @@
     </button>
 
     <div class="controls">
+      <button id="mode-btn" class="ctrl-btn" type="button" aria-label="操作モード切替">
+        読書
+      </button>
       <button id="direction-btn" class="ctrl-btn" type="button" aria-label="綴じ方向切替">
         左綴じ
       </button>
@@ -40,6 +43,11 @@
       <p>上下スワイプ : スクロール</p>
     </div>
   </main>
+
+  <footer id="cursor-nav" class="cursor-nav hidden">
+    <button id="nav-back-btn" class="nav-btn" type="button">← 戻る</button>
+    <button id="nav-home-btn" class="nav-btn" type="button">○ ホーム</button>
+  </footer>
 
   <script src="/app.js"></script>
 </body>

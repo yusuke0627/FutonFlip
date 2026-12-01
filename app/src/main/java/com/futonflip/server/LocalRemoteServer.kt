@@ -115,7 +115,12 @@ fun Application.configureRemoteRouting(
                 return@post
             }
 
-            val result = dispatcher.dispatch(message.type, message.readingDirection)
+            val result = dispatcher.dispatch(
+                command = message.type,
+                readingDirection = message.readingDirection,
+                dx = message.dx,
+                dy = message.dy,
+            )
             val (status, response) = mapDispatchResult(message.type, result, dispatcher.isEnabled.value)
             call.respondText(
                 RemoteProtocolJson.encodeServerMessage(response),
@@ -161,7 +166,16 @@ fun Application.configureRemoteRouting(
                         continue
                     }
 
-                    val result = dispatcher.dispatch(message.type, message.readingDirection)
+                    val result = dispatcher.dispatch(
+                        command = message.type,
+                        readingDirection = message.readingDirection,
+                        dx = message.dx,
+                        dy = message.dy,
+                    )
+                    // 高頻度なCURSOR_MOVEは成功時ACKを省略して遅延を抑える
+                    if (message.type == CommandType.CURSOR_MOVE && result == DispatchResult.DISPATCHED) {
+                        continue
+                    }
                     val (_, response) = mapDispatchResult(
                         command = message.type,
                         result = result,
