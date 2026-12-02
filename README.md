@@ -14,8 +14,9 @@ Android端末側で軽量なHTTP / WebSocketサーバーと `AccessibilityServic
 
 ### サーバー側（Androidアプリ）
 
-<!-- サーバー側（Android実機）のスクリーンショットを docs/images/server-android.png に配置するとここに表示されます -->
-`docs/images/server-android.png` を配置予定です。
+| 初期状態（権限設定ガイド） | 稼働中（クライアント接続済） |
+| :---: | :---: |
+| <img src="docs/images/server-setup.jpg" width="280" alt="サーバー側 初期状態"> | <img src="docs/images/server-running.jpg" width="280" alt="サーバー側 稼働中"> |
 
 ## できること
 
